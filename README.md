@@ -20,7 +20,7 @@ a otevřít `http://localhost:8080`.
 
 - **Tvorba postavy** — jméno, pozice (brankář / obránce / záložník / útočník), herní styl a výběr ze 4 avatarů.
 - **Týdenní kariérní smyčka** — trénink (minihra na načasování), odpočinek, zápasy, náhodné události s rozhodnutími.
-- **Interaktivní zápasy** — 5 herních momentů podle pozice, minutový zápis, známka za výkon ovlivňující reputaci a důvěru kouče.
+- **Hratelné zápasy** — *Odehrát* spustí zrychlený zápas (90 minut ve 1–2 reálných minutách): rychloposuny s off-ball událostmi na semaforu se střídají se 3–4 hratelnými zapojeními (zakončení swipem). Góly ze zapojení jsou skutečné události, známka vychází z výkonu a ovlivňuje reputaci i důvěru kouče. *Simulovat* vyřeší zápas čistě statisticky s malým stropem známky.
 - **Sezóny a soutěže** — liga s tabulkou 12 klubů, domácí pohár, evropské poháry, reprezentace a mistrovství světa.
 - **Přestupy** — 4 výkonnostní úrovně klubů od vesnických týmů po světové velkokluby, nabídky podle reputace, dilema „hvězda malého klubu vs. lavička velkoklubu".
 - **Trofeje** — liga, pohár, Liga mistrů, MS, Zlatý míč, kapitánská páska; na konci kariéry Síň slávy s body odkazu.

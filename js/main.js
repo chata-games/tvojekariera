@@ -1,6 +1,7 @@
 import { ASSETS, ATTRS, POSITIONS, STYLES, TROPHY_LABELS } from "./data.js";
 import { addMsg, del, deserialize, load, newGame, save, saves, serialize } from "./state.js";
 import { acceptOffer, buyLifestyle, resolveEvent, rest, simulateMatch, trainDrill } from "./engine.js";
+import { startPlayedMatch } from "./match.js";
 import { startChytaniDrill } from "./drills/chytani.js";
 import { startRychlostDrill } from "./drills/rychlost.js";
 import { startStrelbaDrill } from "./drills/strelba.js";
@@ -50,7 +51,7 @@ function training(){
 function match(){
   const can=game.schedule.match;
   const label=matchTypeLabel();
-  return `<section class="card grid"><h1>${img(ASSETS.ball,"ballIcon","Míč")} Zápas</h1><p>${can?`Tento týden se hraje: ${label}. Čeká tě 5 interaktivních momentů.`:"Tento týden není zápas v kalendáři."}</p><button data-start-match ${can?"":"disabled"}>Spustit zápas</button><div id="matchBox"></div></section>`;
+  return `<section class="card grid"><h1>${img(ASSETS.ball,"ballIcon","Míč")} Zápas</h1><p>${can?`Tento týden se hraje: ${label}. Odehraj zápas jako sérii zapojení, nebo ho nech simulovat (s malým stropem známky).`:"Tento týden není zápas v kalendáři."}</p><div class="grid2"><button data-play-match ${can?"":"disabled"}>Odehrát</button><button class="secondary" data-sim-match ${can?"":"disabled"}>Simulovat</button></div><div id="matchBox"></div></section>`;
 }
 function matchTypeLabel(){return game.schedule.type==="evropa"?(game.player.tier>=4?"Liga mistrů":"Evropská liga"):game.schedule.type;}
 function transfers(){
@@ -83,36 +84,19 @@ function renderHall(){
   app.innerHTML=`<main class="screen"><section class="card grid"><h1>Síň slávy</h1><div class="big">${img(ASSETS.ball,"ballAccent","Míč")}${esc(game.player.name)} · ${legacy} bodů odkazu</div><p>Kariéra skončila ve věku ${game.player.age} let. Klub: ${esc(game.player.club)}. OVR ${game.player.ovr}, reputace ${game.player.reputace}.</p><p>Statistiky: ${game.stats.goals} gólů, ${game.stats.assists} asistencí, ${game.stats.cleanSheets} čistých kont.</p><div class="trophyGrid">${Object.entries(TROPHY_LABELS).map(([k,l])=>`<div class="trophy">${img(ASSETS.trophies[k],"assetIcon",l)}<b>${l}</b><span>${game.trophies[k]||0}</span></div>`).join("")}</div><textarea rows="5" readonly>${esc(game.player.name)} v Tvoje kariéra: odkaz ${legacy}, OVR ${game.player.ovr}, trofeje ${sumT(game)}, góly ${game.stats.goals}, asistence ${game.stats.assists}.</textarea><button data-new>Nová kariéra</button><button class="secondary" data-menu>K menu</button></section></main>`;
 }
 
-function timingMini(target, rounds, done){
-  let hits=[], pos=0, dir=1, active=true; target.innerHTML=`<div class="trainingBox"><h2>Kolo 1/${rounds}</h2><div class="timing"><span class="zone"></span><span class="marker"></span></div><button>Klepnout</button></div>`;
-  const box=target.querySelector(".trainingBox"), marker=target.querySelector(".marker"), btn=target.querySelector("button");
-  const tick=setInterval(()=>{if(!active)return;pos+=dir*3.1;if(pos>98||pos<0)dir*=-1;marker.style.left=pos+"%";},16);
-  btn.onclick=()=>{const hit=pos>=42&&pos<=58;hits.push(hit?1:0); if(hits.length>=rounds){clearInterval(tick);active=false;done(hits);return} box.querySelector("h2").textContent=`Kolo ${hits.length+1}/${rounds} · ${hit?"zásah":"vedle"}`;};
-}
 let stopDrill=null;
 function endDrill(){if(stopDrill){stopDrill();stopDrill=null;}}
 function startTraining(focus){endDrill();stopDrill=DRILLS[focus](document.querySelector("#mini"),game.player,score=>{stopDrill=null;trainDrill(game,focus,score);save(game);render();});}
-function startMatch(){
-  const box=document.querySelector("#matchBox"); let inputs=[];
-  const next=()=>{ if(inputs.length>=5){const result=simulateMatch(game,inputs); save(game); box.innerHTML=`<div class="card"><h2>Výsledek ${result.gf}:${result.ga}</h2><p>Soupeř: ${esc(result.opp)} · známka ${result.rating}/10</p><div class="ticker">${result.log.map(l=>`<p>${esc(l)}</p>`).join("")}</div><button data-after-match>Pokračovat</button></div>`; return;}
-    renderMoment(box, inputs.length, hit=>{inputs.push(hit); next();});
-  }; next();
+let stopMatch=null;
+function endMatch(){if(stopMatch){stopMatch();stopMatch=null;}}
+function startPlayed(){
+  endMatch(); const box=document.querySelector("#matchBox");
+  stopMatch=startPlayedMatch(box, game, ()=>{stopMatch=null; save(game); render();});
 }
-function renderMoment(box, idx, done){
-  const pos=game.player.position, label=POSITIONS[pos].moments[idx%3];
-  if(pos==="GK") return keeperMoment(box, idx, label, done);
-  if(pos==="MID") return passMoment(box, idx, label, done);
-  box.innerHTML=`<div class="moment"><h2>Moment ${idx+1}/5</h2><p>${label}: tref zelenou zónu.</p><div id="one"></div></div>`; timingMini(box.querySelector("#one"),1,h=>done(h[0]));
-}
-function keeperMoment(box, idx, label, done){
-  const dirs=["Doleva","Zůstat","Doprava"], correct=Math.floor(Math.random()*3);
-  box.innerHTML=`<div class="moment"><h2>Moment ${idx+1}/5</h2><p>${label}: odhadni směr střely.</p><div class="grid3">${dirs.map((d,i)=>`<button data-gk="${i}">${d}</button>`).join("")}</div></div>`;
-  box.querySelectorAll("[data-gk]").forEach(b=>b.onclick=()=>{const saveChance=Math.random()<(game.player.attrs.chytání||0)/180; done(+b.dataset.gk===correct||saveChance?1:0);});
-}
-function passMoment(box, idx, label, done){
-  const targets=["Křídlo","Do běhu","Zpětná"], correct=Math.floor(Math.random()*3);
-  box.innerHTML=`<div class="moment"><h2>Moment ${idx+1}/5</h2><p>${label}: zapamatuj si nejlepší přihrávku.</p><div class="grid3">${targets.map((t,i)=>`<button class="choice ${i===correct?"hint":""}" data-pass="${i}" disabled>${t}</button>`).join("")}</div></div>`;
-  setTimeout(()=>box.querySelectorAll("[data-pass]").forEach(b=>{b.disabled=false;b.classList.remove("hint");b.onclick=()=>{const bonus=Math.random()<(game.player.attrs.přihrávky||0)/220; done(+b.dataset.pass===correct||bonus?1:0);};}),650);
+function simulate(){
+  endMatch(); const box=document.querySelector("#matchBox");
+  const result=simulateMatch(game); save(game);
+  box.innerHTML=`<div class="matchSummary"><h2>Zápas simulován</h2><div class="matchScoreBig">${esc(game.player.club)} ${result.gf}:${result.ga} ${esc(result.opp)}</div><p>Známka <b>${result.rating}/10</b> (strop pro simulaci) · góly <b>${result.goals}</b> · asistence <b>${result.assists}</b></p><button data-after-match>Pokračovat</button></div>`;
 }
 function derby(){
   const f=game.imported, a=game.player.ovr+game.player.reputace/3+Math.random()*25, b=f.player.ovr+f.player.reputace/3+Math.random()*25;
@@ -134,14 +118,15 @@ document.addEventListener("click",e=>{
   if(b.dataset.menu!==undefined){game=null;return renderMenu();}
   if(b.dataset.load){game=load(b.dataset.load);return render();}
   if(b.dataset.deleteSlot){if(confirm(`Smazat uloženou kariéru ve slotu ${b.dataset.deleteSlot}?`)){del(b.dataset.deleteSlot); if(game?.slot===+b.dataset.deleteSlot) game=null; renderMenu();}return;}
-  if(b.dataset.tab){endDrill();game.tab=b.dataset.tab; save(game); return render();}
+  if(b.dataset.tab){endDrill();endMatch();game.tab=b.dataset.tab; save(game); return render();}
   if(b.dataset.pos){selectCreate(b.dataset.pos);return}
   if(b.dataset.avatar){selectCreate(createPos,+b.dataset.avatar);return}
   if(b.dataset.style){createStyle=+b.dataset.style; selectCreate(createPos);return}
   if(b.dataset.create!==undefined){const slot=firstEmptySlot(); if(!slot)return alert("Všechny sloty jsou plné. Smaž nejdřív některý slot."); game=newGame({name:document.querySelector("#name").value,position:createPos,style:STYLES[createPos][createStyle][0],avatar:createAvatar,accent:document.querySelector("#accent").value});save(game,slot);return render();}
   if(b.dataset.rest!==undefined){rest(game);save(game);return render();}
   if(b.dataset.startTraining) return startTraining(b.dataset.startTraining);
-  if(b.dataset.startMatch!==undefined) return startMatch();
+  if(b.dataset.playMatch!==undefined) return startPlayed();
+  if(b.dataset.simMatch!==undefined) return simulate();
   if(b.dataset.afterMatch!==undefined) return render();
   if(b.dataset.event){resolveEvent(game,game.pendingEvent.choices[+b.dataset.event]);save(game);return render();}
   if(b.dataset.forceOffers!==undefined){import("./state.js").then(m=>{m.createOffers(game);save(game);render();});return}
