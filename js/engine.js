@@ -1,5 +1,9 @@
 import { POSITIONS } from "./data.js";
 import { addMsg, advanceWeek, clamp, createOffers, makeTable, ovr, rnd } from "./state.js";
+// state.js's `clamp` rounds to an integer (it's built for 0-99 attribute-style
+// stats); the fractional timing windows / power ranges below need an unrounded
+// clamp, so scene-modifier math uses this local helper instead.
+const clampF = (n, min, max) => Math.max(min, Math.min(max, n));
 export function trainDrill(game, focus, score01){
   const player=game.player, weight=POSITIONS[player.position]?.weights?.[focus]||1;
   const ageFactor=Math.max(.55,1-(player.age-16)*.018), levelFactor=Math.max(.2,1-(player.attrs[focus]||0)/150);
@@ -21,6 +25,57 @@ export function maybeEvent(game){
     {title:"Setkání s hvězdou",body:"Slavná tvář ti dá jednu radu před dalším týdnem.",choices:[["Ptej se na mentalitu",{morálka:6,reputace:2},"Inspirace zafungovala."],["Ptej se na techniku",{přihrávky:2,střelba:1},"Přidáváš detail do hry."]]}
   ];
   const e=events[rnd(0,events.length-1)]; game.pendingEvent={title:e.title,body:e.body,choices:e.choices.map(c=>({label:c[0],effects:c[1],text:c[2]}))};
+}
+// Attribute-modified gameplay (issue #6): the single shared place where player
+// attributes and energie turn into scene physics (timing windows, power ranges,
+// speed multipliers) for both training drills and match involvements. Nothing
+// outside this module should hand-roll its own skill/energie → physics formula.
+//
+// `fatigueFactor` is a continuous 0..1 measure of how tired the player is right
+// now (low energie = tired). `matchFatigueFactor` layers additional fatigue that
+// builds up across a single played match as involvements go by, softened by the
+// fyzička attribute — a high-fyzička player holds their sharpness later into the
+// match than a low-fyzička one.
+export function fatigueFactor(energie){ return clampF((50-(energie ?? 50))/50, 0, 1); }
+export function matchFatigueFactor(player, involvementIdx=0){
+  const fyz=clamp(player.attrs?.fyzička||0,0,99), perStep=Math.max(.02,.09-fyz/1400);
+  return clampF(involvementIdx*perStep,0,.4);
+}
+// Per-attribute scene modifiers. `extraFatigue` lets callers add match-progress
+// fatigue (from matchFatigueFactor) on top of the player's current energie.
+export function sceneMods(player, attrKey, extraFatigue=0){
+  const skill=clamp(player.attrs?.[attrKey]||0,0,99);
+  const fatigue=clampF(fatigueFactor(player.energie)+extraFatigue,0,1.4);
+  switch(attrKey){
+    case "rychlost": {
+      const windowSize=clampF(.1+skill/900-fatigue*.05,.03,.3);
+      const speedMul=clampF(1+(skill-50)/140-fatigue*.22,.55,1.45);
+      return {windowSize, speedMul, goodLo:.86-windowSize, goodHi:1.06+windowSize};
+    }
+    case "střelba": {
+      const powerLo=clampF(.32-skill/700+fatigue*.05,.05,.6), powerHi=clampF(.78+skill/500-fatigue*.03,.6,1.05);
+      return {powerLo, powerHi};
+    }
+    case "přihrávky": {
+      const window=Math.max(.25,.55+skill/220-fatigue*.18);
+      return {window};
+    }
+    case "obrana": {
+      const windowSize=clampF(.09+skill/900-fatigue*.05,.02,.3);
+      const window=Math.max(.2,.5+skill/260-fatigue*.15);
+      return {windowSize, window, goodLo:.74-windowSize, goodHi:.98+windowSize};
+    }
+    case "chytání": {
+      const windowSize=clampF(.12+skill/900-fatigue*.06,.03,.32);
+      return {windowSize, goodLo:.82-windowSize, goodHi:1.12+windowSize};
+    }
+    case "fyzička": {
+      const beatLen=Math.max(.5,.95-skill/260+fatigue*.12);
+      const windowSize=clampF(.11+skill/900-fatigue*.03,.03,.28);
+      return {beatLen, windowSize};
+    }
+    default: return {};
+  }
 }
 // Small rating cap for purely simulated matches — playing gives the upside.
 export const SIM_RATING_CAP = 7;
@@ -50,11 +105,18 @@ export function simulateMatch(game){
   return {opp:opp.name,gf,ga,rating,goals,assists,simulated:true};
 }
 // Resolve an accelerated played match from the outcome accumulated in the UI.
-// Involvement goals are real match events; the rating derives from involvement performance.
-export function resolvePlayedMatch(game, {opp, playerGoals=0, teammateGoals=0, oppGoals=0, shots=0, assists=0}){
+// Involvement outcomes (goals, assists, tackles, saves, distribution) are real match
+// events; the rating derives from involvement performance, weighted per position so
+// that GK/DEF/MID are judged on their own position-relevant events rather than goals.
+export function resolvePlayedMatch(game, {opp, playerGoals=0, teammateGoals=0, oppGoals=0, shots=0, assists=0, tackles=0, saves=0, passes=0}){
   const gf=clamp(playerGoals+teammateGoals,0,9), ga=clamp(oppGoals,0,9);
-  const conv=shots?playerGoals/shots:0;
-  const rating=clamp(3.5+playerGoals*1.5+conv*3+((gf>ga)?1:gf<ga?-1:0)+(game.player.energie<30?-1:0),1,10);
+  const pos=game.player.position;
+  const resultBonus=(gf>ga)?1:gf<ga?-1:0, energyPenalty=game.player.energie<30?-1:0, conv=shots?playerGoals/shots:0;
+  let rating;
+  if(pos==="GK") rating=clamp(3.5+saves*1.3-ga*1.2+(ga===0?2:0)+resultBonus+energyPenalty,1,10);
+  else if(pos==="DEF") rating=clamp(3.5+tackles*1.2+(ga===0?1.5:0)-ga*.3+resultBonus+energyPenalty,1,10);
+  else if(pos==="MID") rating=clamp(3.5+assists*2+playerGoals*1.2+conv*1.5+passes*.4+resultBonus+energyPenalty,1,10);
+  else rating=clamp(3.5+playerGoals*1.5+conv*3+resultBonus+energyPenalty,1,10);
   finalizeMatch(game,opp,{gf,ga,rating,goals:playerGoals,assists});
   return {opp:opp.name,gf,ga,rating,goals:playerGoals,assists};
 }
