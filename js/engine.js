@@ -1,10 +1,5 @@
 import { ATTRS, POSITIONS } from "./data.js";
 import { addMsg, advanceWeek, clamp, createOffers, makeTable, ovr, rnd } from "./state.js";
-export function train(game, focus, hits){
-  const score = hits.reduce((a,b)=>a+b,0); const gain = score>=3?5:score===2?3:score===1?1:0;
-  game.player.attrs[focus]=clamp(game.player.attrs[focus]+gain,0,99); game.player.energie=clamp(game.player.energie-12,0,100); game.player.morálka=clamp(game.player.morálka+(gain>2?3:-1),0,100); game.player.ovr=ovr(game.player);
-  addMsg(game,`Trénink: ${focus} +${gain}. Úspěšné zásahy: ${score}/3.`); maybeEvent(game); advanceWeek(game);
-}
 export function trainDrill(game, focus, score01){
   const player=game.player, weight=POSITIONS[player.position]?.weights?.[focus]||1;
   const ageFactor=Math.max(.55,1-(player.age-16)*.018), levelFactor=Math.max(.2,1-(player.attrs[focus]||0)/150);

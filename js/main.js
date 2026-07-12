@@ -1,7 +1,14 @@
 import { ASSETS, ATTRS, POSITIONS, STYLES, TROPHY_LABELS } from "./data.js";
 import { addMsg, del, deserialize, load, newGame, save, saves, serialize } from "./state.js";
-import { acceptOffer, buyLifestyle, resolveEvent, rest, simulateMatch, train, trainDrill } from "./engine.js";
+import { acceptOffer, buyLifestyle, resolveEvent, rest, simulateMatch, trainDrill } from "./engine.js";
 import { startChytaniDrill } from "./drills/chytani.js";
+import { startRychlostDrill } from "./drills/rychlost.js";
+import { startStrelbaDrill } from "./drills/strelba.js";
+import { startPrihravkyDrill } from "./drills/prihravky.js";
+import { startObranaDrill } from "./drills/obrana.js";
+import { startFyzickaDrill } from "./drills/fyzicka.js";
+
+const DRILLS = {rychlost:startRychlostDrill, střelba:startStrelbaDrill, přihrávky:startPrihravkyDrill, obrana:startObranaDrill, chytání:startChytaniDrill, fyzička:startFyzickaDrill};
 
 let game = load(1);
 const app = document.querySelector("#app");
@@ -38,7 +45,7 @@ function overview(){
   return `<section class="split"><div class="card grid"><h1>Přehled kariéry</h1><div class="grid2"><div class="avatar">${img(ASSETS.avatars[game.player.avatar],"","Avatar")}</div><div><div class="big">OVR ${game.player.ovr}</div><p>Reputace ${game.player.reputace}, důvěra kouče ${game.player.důvěra}, plat ${money(game.player.plat)} týdně.</p><span class="colorDot" style="background:${game.player.accent}"></span></div></div><div class="attrs">${rows}</div><button data-rest>Odpočinek na tento týden</button></div><div class="card grid"><h2>Zprávy</h2>${game.messages.map(m=>`<div class="notice">${esc(m)}</div>`).join("")}<h3>Životní styl</h3>${lifestyle.map((x,i)=>`<button class="secondary" data-buy="${i}">${esc(x.name)} · ${money(x.price)}</button>`).join("")}<button class="danger" data-retire>Ukončit kariéru</button></div></section>`;
 }
 function training(){
-  return `<section class="card grid"><h1>Trénink</h1><p>Vyber zaměření. Chytání je brankářský drill na přibližně 60 sekund; ostatní atributy používají původní minihru.</p><div class="grid2 md3">${ATTRS.map(a=>`<button data-start-training="${a}">${a}</button>`).join("")}</div><div id="mini"></div></section>`;
+  return `<section class="card grid"><h1>Trénink</h1><p>Vyber zaměření. Každý atribut má vlastní hratelný drill na přibližně 60 sekund, přístupný pro libovolnou pozici.</p><div class="grid2 md3">${ATTRS.map(a=>`<button data-start-training="${a}">${a}</button>`).join("")}</div><div id="mini"></div></section>`;
 }
 function match(){
   const can=game.schedule.match;
@@ -84,7 +91,7 @@ function timingMini(target, rounds, done){
 }
 let stopDrill=null;
 function endDrill(){if(stopDrill){stopDrill();stopDrill=null;}}
-function startTraining(focus){endDrill();if(focus==="chytání"){stopDrill=startChytaniDrill(document.querySelector("#mini"),game.player,score=>{stopDrill=null;trainDrill(game,focus,score);save(game);render();});return;}timingMini(document.querySelector("#mini"),3,hits=>{train(game,focus,hits);save(game);render();});}
+function startTraining(focus){endDrill();stopDrill=DRILLS[focus](document.querySelector("#mini"),game.player,score=>{stopDrill=null;trainDrill(game,focus,score);save(game);render();});}
 function startMatch(){
   const box=document.querySelector("#matchBox"); let inputs=[];
   const next=()=>{ if(inputs.length>=5){const result=simulateMatch(game,inputs); save(game); box.innerHTML=`<div class="card"><h2>Výsledek ${result.gf}:${result.ga}</h2><p>Soupeř: ${esc(result.opp)} · známka ${result.rating}/10</p><div class="ticker">${result.log.map(l=>`<p>${esc(l)}</p>`).join("")}</div><button data-after-match>Pokračovat</button></div>`; return;}
