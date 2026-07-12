@@ -1,4 +1,4 @@
-import { ATTRS, POSITIONS } from "./data.js";
+import { POSITIONS } from "./data.js";
 import { addMsg, advanceWeek, clamp, createOffers, makeTable, ovr, rnd } from "./state.js";
 export function trainDrill(game, focus, score01){
   const player=game.player, weight=POSITIONS[player.position]?.weights?.[focus]||1;
@@ -22,13 +22,14 @@ export function maybeEvent(game){
   ];
   const e=events[rnd(0,events.length-1)]; game.pendingEvent={title:e.title,body:e.body,choices:e.choices.map(c=>({label:c[0],effects:c[1],text:c[2]}))};
 }
-export function simulateMatch(game, inputs){
-  const pos=game.player.position, perf=inputs.reduce((a,b)=>a+b,0), energyMod=(game.player.energie-50)/18, moraleMod=(game.player.morálka-50)/25;
-  const playerPower=game.player.ovr+perf*7+energyMod+moraleMod+(game.player.důvěra-50)/10;
-  const own=game.table.find(t=>t.own), opp=pickOpponent(game); const team=own.strength+playerPower*.28, rival=opp.strength+rnd(-8,8);
-  const gf=clamp((team-rival)/15+rnd(0,2)+(perf>=3?1:0),0,6), ga=clamp((rival-team)/15+rnd(0,2)-(pos==="GK"&&perf>=3?1:0),0,6);
-  updateTable(own,opp,gf,ga); const rating=clamp(5+perf+((gf>ga)?1:gf<ga?-1:0)+rnd(-1,1),1,10);
-  const goals=pos==="ATT"?Math.max(0,gf>0?rnd(0,Math.min(2,gf)):0):(pos==="MID"&&perf>=3?1:0), assists=(pos==="MID"||pos==="ATT")?rnd(0,Math.min(2,gf)):0;
+// Small rating cap for purely simulated matches — playing gives the upside.
+export const SIM_RATING_CAP = 7;
+// Pick the opponent for the scheduled match (exported so the played-match UI can name it up front).
+export function pickOpponent(game){const arr=game.table.filter(t=>!t.own); return arr[rnd(0,arr.length-1)];}
+// Shared post-match bookkeeping used by both simulated and played matches.
+function finalizeMatch(game, opp, {gf, ga, rating, goals, assists}){
+  const pos=game.player.position, own=game.table.find(t=>t.own);
+  updateTable(own,opp,gf,ga);
   game.stats.matches++; game.stats.ratingSum+=rating; game.stats.seasonRating=((game.stats.seasonRating*(game.stats.matches-1))+rating)/game.stats.matches; game.stats.goals+=goals; game.stats.assists+=assists; game.stats.seasonGoals+=goals; game.stats.seasonAssists+=assists; if(pos==="GK"&&ga===0)game.stats.cleanSheets++;
   game.player.reputace=clamp(game.player.reputace+(rating>=8?4:rating>=6?1:-2),0,100); game.player.morálka=clamp(game.player.morálka+(gf>ga?5:gf<ga?-4:1),0,100); game.player.důvěra=clamp(game.player.důvěra+(rating>=7?3:-2),0,100); game.player.energie=clamp(game.player.energie-18,0,100);
   if(game.schedule.type==="pohár"&&gf>=ga) game.cupRound++;
@@ -36,10 +37,27 @@ export function simulateMatch(game, inputs){
   if(game.schedule.type==="reprezentace"&&gf>ga){game.player.reputace=clamp(game.player.reputace+3,0,100); addMsg(game,"Výhra za národní tým ti přidala reputaci.")}
   if(game.player.reputace>=60 && !game.nationalCalled){game.nationalCalled=true; addMsg(game,"Přišla pozvánka do národního týmu.")}
   addMsg(game,`${game.player.club} ${gf}:${ga} ${opp.name}. Známka ${rating}/10, góly ${goals}, asistence ${assists}.`); maybeEvent(game); advanceWeek(game);
-  return {opp:opp.name,gf,ga,rating,goals,assists,log:makeLog(pos,perf,gf,ga)};
 }
-function pickOpponent(game){const arr=game.table.filter(t=>!t.own); return arr[rnd(0,arr.length-1)];}
+// Pure stat-based resolution (Simulovat) — no interactivity, capped match rating.
+export function simulateMatch(game){
+  const pos=game.player.position, energyMod=(game.player.energie-50)/18, moraleMod=(game.player.morálka-50)/25, form=rnd(-1,2);
+  const playerPower=game.player.ovr+form*7+energyMod+moraleMod+(game.player.důvěra-50)/10;
+  const own=game.table.find(t=>t.own), opp=pickOpponent(game); const team=own.strength+playerPower*.28, rival=opp.strength+rnd(-8,8);
+  const gf=clamp((team-rival)/15+rnd(0,2)+(form>=2?1:0),0,6), ga=clamp((rival-team)/15+rnd(0,2)-(pos==="GK"&&form>=2?1:0),0,6);
+  const rating=Math.min(SIM_RATING_CAP, clamp(5+form+((gf>ga)?1:gf<ga?-1:0)+rnd(-1,1),1,10));
+  const goals=pos==="ATT"?Math.max(0,gf>0?rnd(0,Math.min(2,gf)):0):(pos==="MID"&&form>=2?1:0), assists=(pos==="MID"||pos==="ATT")?rnd(0,Math.min(2,gf)):0;
+  finalizeMatch(game,opp,{gf,ga,rating,goals,assists});
+  return {opp:opp.name,gf,ga,rating,goals,assists,simulated:true};
+}
+// Resolve an accelerated played match from the outcome accumulated in the UI.
+// Involvement goals are real match events; the rating derives from involvement performance.
+export function resolvePlayedMatch(game, {opp, playerGoals=0, teammateGoals=0, oppGoals=0, shots=0, assists=0}){
+  const gf=clamp(playerGoals+teammateGoals,0,9), ga=clamp(oppGoals,0,9);
+  const conv=shots?playerGoals/shots:0;
+  const rating=clamp(3.5+playerGoals*1.5+conv*3+((gf>ga)?1:gf<ga?-1:0)+(game.player.energie<30?-1:0),1,10);
+  finalizeMatch(game,opp,{gf,ga,rating,goals:playerGoals,assists});
+  return {opp:opp.name,gf,ga,rating,goals:playerGoals,assists};
+}
 function updateTable(a,b,gf,ga){a.played++;b.played++;a.gf+=gf;a.ga+=ga;b.gf+=ga;b.ga+=gf;if(gf>ga)a.pts+=3;else if(gf<ga)b.pts+=3;else{a.pts++;b.pts++;}}
-function makeLog(pos,perf,gf,ga){return [`Výkop. Tempo je vysoké.`,`${POSITIONS[pos].label} má první důležitý moment.`,`Interaktivní akce dopadly ${perf}/5.`,`Soupeř tlačí přes křídlo.`,`Konec zápasu, skóre ${gf}:${ga}.`];}
 export function acceptOffer(game, offer){game.player.club=offer.club;game.player.tier=offer.tier;game.player.plat=offer.salary;game.player.důvěra=offer.trust;game.table=makeTable(offer.tier, offer.club); game.offers=[]; addMsg(game,`Podepsal jsi smlouvu s ${offer.club}. Role: ${offer.role}.`);}
 export function buyLifestyle(game,item){if(game.player.peníze<item.price)return false; game.player.peníze-=item.price; game.player.morálka=clamp(game.player.morálka+item.morale,0,100); game.player.energie=clamp(game.player.energie+(item.energy||0),0,100); addMsg(game,`Koupeno: ${item.name}.`); return true;}

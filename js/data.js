@@ -6,10 +6,10 @@ export const ASSETS = {
 };
 export const ATTRS = ["rychlost","střelba","přihrávky","obrana","chytání","fyzička"];
 export const POSITIONS = {
-  GK:{label:"Brankář", weights:{chytání:5,obrana:1,přihrávky:1,fyzička:1,rychlost:.7,střelba:.1}, moments:["Zákrok","Rozehrávka","Penalta"]},
-  DEF:{label:"Obránce", weights:{obrana:4,fyzička:2,rychlost:1.4,přihrávky:1.2,střelba:.3,chytání:.1}, moments:["Skluz","Hlavička","Blok"]},
-  MID:{label:"Záložník", weights:{přihrávky:4,fyzička:1.8,rychlost:1.3,obrana:1.1,střelba:1,chytání:.1}, moments:["Průniková přihrávka","Tempo hry","Střela z dálky"]},
-  ATT:{label:"Útočník", weights:{střelba:4,rychlost:2,fyzička:1.3,přihrávky:1,obrana:.4,chytání:.1}, moments:["Samostatný únik","Zakončení","Presink"]}
+  GK:{label:"Brankář", weights:{chytání:5,obrana:1,přihrávky:1,fyzička:1,rychlost:.7,střelba:.1}},
+  DEF:{label:"Obránce", weights:{obrana:4,fyzička:2,rychlost:1.4,přihrávky:1.2,střelba:.3,chytání:.1}},
+  MID:{label:"Záložník", weights:{přihrávky:4,fyzička:1.8,rychlost:1.3,obrana:1.1,střelba:1,chytání:.1}},
+  ATT:{label:"Útočník", weights:{střelba:4,rychlost:2,fyzička:1.3,přihrávky:1,obrana:.4,chytání:.1}}
 };
 export const STYLES = {
   ATT:[["Sniper",{střelba:5}],["Rychlík",{rychlost:5}],["Bomber",{fyzička:3,střelba:3}]],
