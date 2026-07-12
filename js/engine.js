@@ -5,6 +5,13 @@ export function train(game, focus, hits){
   game.player.attrs[focus]=clamp(game.player.attrs[focus]+gain,0,99); game.player.energie=clamp(game.player.energie-12,0,100); game.player.morálka=clamp(game.player.morálka+(gain>2?3:-1),0,100); game.player.ovr=ovr(game.player);
   addMsg(game,`Trénink: ${focus} +${gain}. Úspěšné zásahy: ${score}/3.`); maybeEvent(game); advanceWeek(game);
 }
+export function trainDrill(game, focus, score01){
+  const player=game.player, weight=POSITIONS[player.position]?.weights?.[focus]||1;
+  const ageFactor=Math.max(.55,1-(player.age-16)*.018), levelFactor=Math.max(.2,1-(player.attrs[focus]||0)/150);
+  const gain=clamp(Math.round(Math.max(0,Math.min(1,score01))*5*ageFactor*levelFactor*(.72+weight/5*.56)),0,5);
+  player.attrs[focus]=clamp((player.attrs[focus]||0)+gain,0,99); player.energie=clamp(player.energie-12,0,100); player.morálka=clamp(player.morálka+(gain>=3?3:-1),0,100); player.ovr=ovr(player);
+  addMsg(game,`Drill ${focus}: +${gain}. Výsledek ${Math.round(score01*100)} %.`); maybeEvent(game); advanceWeek(game);
+}
 export function rest(game){game.player.energie=clamp(game.player.energie+24,0,100); game.player.morálka=clamp(game.player.morálka+9,0,100); addMsg(game,"Dopřál sis odpočinek. Energie i morálka rostou."); maybeEvent(game); advanceWeek(game);}
 export function resolveEvent(game, choice){
   const e=game.pendingEvent; if(!e)return; for(const [k,v] of Object.entries(choice.effects)){if(k in game.player) game.player[k]=clamp(game.player[k]+v,0,k==="peníze"?999999:100); else if(k in game.player.attrs) game.player.attrs[k]=clamp(game.player.attrs[k]+v,0,99);}
