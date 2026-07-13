@@ -84,14 +84,44 @@ function renderHall(){
   app.innerHTML=`<main class="screen"><section class="card grid"><h1>Síň slávy</h1><div class="big">${img(ASSETS.ball,"ballAccent","Míč")}${esc(game.player.name)} · ${legacy} bodů odkazu</div><p>Kariéra skončila ve věku ${game.player.age} let. Klub: ${esc(game.player.club)}. OVR ${game.player.ovr}, reputace ${game.player.reputace}.</p><p>Statistiky: ${game.stats.goals} gólů, ${game.stats.assists} asistencí, ${game.stats.cleanSheets} čistých kont.</p><div class="trophyGrid">${Object.entries(TROPHY_LABELS).map(([k,l])=>`<div class="trophy">${img(ASSETS.trophies[k],"assetIcon",l)}<b>${l}</b><span>${game.trophies[k]||0}</span></div>`).join("")}</div><textarea rows="5" readonly>${esc(game.player.name)} v Tvoje kariéra: odkaz ${legacy}, OVR ${game.player.ovr}, trofeje ${sumT(game)}, góly ${game.stats.goals}, asistence ${game.stats.assists}.</textarea><button data-new>Nová kariéra</button><button class="secondary" data-menu>K menu</button></section></main>`;
 }
 
+let gameplaySession=null;
+function closeGameplay(){
+  const session=gameplaySession; gameplaySession=null;
+  document.body.classList.remove("gameplay-active");
+  if(document.fullscreenElement===session?.overlay) document.exitFullscreen?.().catch(()=>{});
+  session?.overlay?.remove();
+}
+function openGameplay(host,label,onExit){
+  closeGameplay();
+  host.innerHTML=`<div class="gameplayOverlay" role="application" aria-label="${esc(label)}"><header class="gameplayChrome"><strong>${esc(label)}</strong><label>Tempo <select data-difficulty aria-label="Obtížnost"><option value="easy">Klidné</option><option value="normal">Normální</option><option value="hard">Rychlé</option></select></label><div><button type="button" class="secondary" data-game-help>Ovládání</button><button type="button" class="secondary" data-game-pause>Pauza</button><button type="button" class="danger" data-game-exit>Ukončit</button></div></header><div class="gameplayContent"></div><div class="gameplayHelp" hidden><div><h2>Jak hrát</h2><p><b>Dotyk:</b> klepni na hráče nebo prostor, tahem zamiř. Vždy můžeš použít tlačítka dole.</p><p><b>Počítač:</b> WASD nebo šipky pro pohyb, klik pro výběr, mezerník pro hlavní akci.</p><p>Akce nekončí skrytým časovačem. Sleduj pohyb soupeře, spoluhráčů a míče.</p><button type="button" data-help-close>Rozumím</button></div></div></div>`;
+  const overlay=host.querySelector(".gameplayOverlay"),content=overlay.querySelector(".gameplayContent"),pauseButton=overlay.querySelector("[data-game-pause]"),help=overlay.querySelector(".gameplayHelp"),difficulty=overlay.querySelector("[data-difficulty]");
+  difficulty.value=localStorage.getItem("tk_gameplay_difficulty")||"normal";
+  const session={overlay,content,controller:null,paused:false,bind(controller){this.controller=controller;if(this.paused)controller?.setPaused?.(true);}};
+  const setPaused=paused=>{session.paused=paused;session.controller?.setPaused?.(paused);pauseButton.textContent=paused?"Pokračovat":"Pauza";overlay.classList.toggle("is-paused",paused);};
+  difficulty.onchange=()=>localStorage.setItem("tk_gameplay_difficulty",difficulty.value);
+  pauseButton.onclick=()=>setPaused(!session.paused);
+  overlay.querySelector("[data-game-help]").onclick=()=>{help.hidden=false;setPaused(true);};
+  overlay.querySelector("[data-help-close]").onclick=()=>{help.hidden=true;setPaused(false);};
+  overlay.querySelector("[data-game-exit]").onclick=onExit;
+  gameplaySession=session;document.body.classList.add("gameplay-active");
+  overlay.requestFullscreen?.({navigationUI:"hide"}).catch(()=>{});
+  return session;
+}
 let stopDrill=null;
 function endDrill(){if(stopDrill){stopDrill();stopDrill=null;}}
-function startTraining(focus){endDrill();stopDrill=DRILLS[focus](document.querySelector("#mini"),game.player,score=>{stopDrill=null;trainDrill(game,focus,score);save(game);render();});}
+function startTraining(focus){
+  endDrill();
+  const host=document.querySelector("#mini"),session=openGameplay(host,`Trénink · ${focus}`,()=>{endDrill();closeGameplay();render();});
+  stopDrill=DRILLS[focus](session.content,game.player,score=>{stopDrill=null;closeGameplay();trainDrill(game,focus,score);save(game);render();});
+  session.bind(stopDrill);
+}
 let stopMatch=null;
 function endMatch(){if(stopMatch){stopMatch();stopMatch=null;}}
 function startPlayed(){
-  endMatch(); const box=document.querySelector("#matchBox");
-  stopMatch=startPlayedMatch(box, game, ()=>{stopMatch=null; save(game); render();});
+  endMatch();
+  const host=document.querySelector("#matchBox"),session=openGameplay(host,"Hratelný zápas",()=>{endMatch();closeGameplay();render();});
+  stopMatch=startPlayedMatch(session.content, game, ()=>{stopMatch=null;closeGameplay();save(game);render();});
+  session.bind(stopMatch);
 }
 function simulate(){
   endMatch(); const box=document.querySelector("#matchBox");
