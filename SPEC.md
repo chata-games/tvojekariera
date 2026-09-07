@@ -1,91 +1,39 @@
-# Tvoje kariéra — Game Spec
+# Tvoje kariéra v2 — Design
 
-Fotbalová kariérní hra pro web. **Celé UI česky.** Mobile/tablet-first (touch), desktop works too.
+## Direction
 
-## Tech constraints
-- Pure static site: `index.html` + ES modules in `js/`, styles in `css/`. **No build step, no external CDNs, no frameworks.** Must run from any static file server.
-- Save/load via `localStorage` (multiple save slots, key prefix `tk_save_`).
-- Touch-first: big tap targets (min 48px), bottom navigation bar, no hover-dependent UI, `viewport-fit=cover`, works portrait 375×812 up to desktop.
-- All art assets live in `assets/` as PNG (manifest below). Code must reference exactly these paths and degrade gracefully (colored placeholder div) if an image is missing.
+Build a personal football story from local youth football to the world elite. The interface is Czech. The game works in a browser with touch, mouse, or keyboard. A session can be one short match or a longer run through a season.
 
-## Game overview
-Player creates a young footballer starting from nothing and climbs to world-class legend status.
+## Core loop
 
-### 1. Character creation
-- Name (text input), age starts 16.
-- Position: `GK` (brankář), `DEF` (obránce), `MID` (záložník), `ATT` (útočník).
-- Herní styl per position (e.g. ATT: Sniper/Rychlík/Bomber; MID: Tvůrce hry/Box-to-box; DEF: Stoper/Ofenzivní bek; GK: Reflexy/Hra nohama) — gives small stat bonuses.
-- Appearance: pick 1 of 4 avatar portraits (`assets/avatar_1..4.png`) + kit color accent.
+Create a 16-year-old player with one of four positions, a style, a name, and a portrait. Start at FC Kozlovice. Each week has one optional preparation action and one required match to advance. Rest gives 30 energy and five morale. A drill costs 12 energy and gives one to four attribute points based on performance and current ability. A completed match costs a net eight energy, pays salary, and changes reputation and coach trust. Poor energy slows the player.
 
-### 2. Attributes (0–99)
-`rychlost, střelba, přihrávky, obrana, chytání, fyzička` + derived **celkové hodnocení (OVR)** weighted by position. Also `energie` (0–100) and `morálka` (0–100), `reputace` (0–100 drives transfer offers), peníze (plat).
+## Playable football
 
-### 3. Career loop (week-based)
-Each week the player chooses ONE main action:
-- **Trénink**: pick attribute focus → ~60s playable **drill** specific to that attribute (see §4b); drill score determines gain, scaled by age/current level and weighted by position relevance (OVR weights). Any attribute is trainable by any position. Costs energy.
-- **Odpočinek**: restores energy/morale.
-- **Zápas** (when scheduled that week — league/cup/international): player chooses **Odehrát** (playable accelerated match, see §4) or **Simulovat** (pure stat sim, small match-rating cap).
-Random events between weeks (interview, injury risk if low energy, teammate friendship, sponsor offer…) presented as choice cards with consequences.
+Four 18-second moments form one match. Attackers beat defenders and a moving goalkeeper. Midfielders complete two passes to create an assist, with shooting moments between passing moments. Defenders move within tackling range of a dribbler. Goalkeepers follow incoming shots and move or dive sideways. Timed off-ball goals at the next moments provide an opponent lead for attacking positions or teammate support for defensive positions. They are independent of player input; all additional results come from actual play.
 
-### 4. Match engine (playable accelerated match) — see ADR-0001
-A played match is a whole 90-minute match compressed to **1–2 real minutes**, alternating:
-- **Rychloposun (fast-forward)**: lightweight sim generates off-ball events (opponent goals, clock), shown as scoreboard/mini-commentary. No text ticker.
-- **Zapojení (involvements)**: ~3–4 playable sequences per match, triggered when the ball enters the player's zone. Rendered as a **scene**: Canvas 2D zoomed view of one pitch zone with ~3–6 sprites (player, nearby teammates/opponents, GK).
-- **Gesture controls** (tap/swipe only): tap ground = run there, tap teammate = pass, tap opponent = press/tackle, swipe toward goal = shoot (swipe length = power). **GK**: goal view — swipe to dive at shots, tap teammates to distribute after saves/goal kicks.
-- Involvement outcomes are **real match events** — a goal scored in a scene is a goal in the match. Match rating 1–10 derives from involvement performance → affects reputation, morale, coach trust, place in lineup.
-- **Attributes modify gameplay**: stats scale sprite speed, shot power, dive reach, timing-window width. Low `energie` degrades these in-scene (plus existing injury risk).
-- Simulated matches ("Simulovat") resolve from team strengths + player stats with no interactivity.
+Tap to move; tap a teammate to pass; drag to shoot. Buttons provide alternate controls. Keyboard movement uses arrows or WASD, Space is the main action, and P passes. Pause stops time and input. Hidden browser tabs pause automatically. Leaving a scene discards that unfinished scene without changing the career.
 
-### 4b. Training drills — see ADR-0002
-Six ~60s continuous drills, one per attribute, sharing the scene engine and gestures:
-| attribute | drill |
-|---|---|
-| rychlost | sprint/slalom run — tap gates in rhythm |
-| střelba | shooting vs GK — swipe placement/power |
-| přihrávky | passing gates to moving teammates — tap targets |
-| obrana | tackle/intercept vs dribbler — tap timing |
-| chytání | shot-stopping — swipe dives |
-| fyzička | endurance circuit — sustained rhythm taps |
-- Season: 30-week league (simplified table of 12 fictional clubs per tier), domestic cup knockout, from tier 3 upward European cups (**Liga mistrů** at top tier), national team call-ups from reputation ≥60 (kvalifikace + **Mistrovství světa** every 4th season).
+Six 45-second drills train the six attributes. Slalom and endurance require reaching successive gates; endurance adds increasing fatigue. Passing, shooting, defending, and goalkeeping use match mechanics. Training score changes the gain; practice always gives at least one point.
 
-### 5. Clubs & transfers
-Fictional clubs in 4 tiers (tier 4 youth/village → tier 1 world elite), Czech-flavored + parody European names (e.g. „FC Kozlovice", „Sparta Praha B" style for low tiers; „Real Madrigal", „Manchester Modrý", „Bayern Mnichovsko" style parodies for elite). Transfer windows twice per season: offers appear based on reputation/OVR; player chooses (dilemma: big club less playing time vs small club star role — model **koučova důvěra**/lineup chance). Contracts have salary; money buys lifestyle items that boost morale/training.
+## Career
 
-### 6. Progression & endgame
-- Trophies: liga, pohár, Liga mistrů, MS, **Zlatý míč** (annual, needs elite season stats at top club), kapitán týmu (coach trust + reputation), individual awards (nejlepší střelec…).
-- Famous fictional stars appear in events/matches (parody names).
-- Career ends at age 36 or by choice → **Síň slávy** summary screen with legacy score, trophies collected, career stats, shareable summary text.
+Thirty weeks make a season. Twelve clubs form each tier. League rounds pair all clubs so the table remains consistent. Cup, European, and international games do not affect league points. Match totals remain across seasons; seasonal averages reset. A year is added after each season.
 
-### 7. Kamarádi (local, no backend)
-- Export career as a compact base64 "kód kariéry" string; friend imports it on their device.
-- Compare screen: side-by-side stats/trophies.
-- **Přátelské derby**: simulate a duel between the two players (position-aware mini-narrative + result).
-- Local hot-seat: multiple save slots so friends can each run a career on one device.
+Offers arrive at weeks 12 and 24 and at season end. A higher tier needs reputation at least `24 × current tier` and overall at least `40 + 5 × current tier`. Each offer shows salary, role, and starting trust. A transfer starts a fresh table; the player confirms this before signing.
 
-### 8. Screens
-Hlavní menu (logo, pokračovat/nová kariéra/kamarádi) → Tvorba postavy → Hub (bottom nav: **Přehled | Trénink | Zápas | Přestupy | Kariéra | Kamarádi**) → Match screen → Season summary → Síň slávy. Persistent top bar: week/season, energy, morale, money.
+League champions earn a title. Three cup wins earn a domestic cup. Three European wins at tier four earn the European trophy. Four international wins in each fourth season earn the world trophy. An elite average rating of eight plus reputation 80 earns the Golden Ball. A season average of eight earns the individual award. Trust 90 earns the captain award.
 
-## Asset manifest (assets/)
-| file | use |
-|---|---|
-| `logo.png` | game logo, main menu |
-| `bg_stadium.png` | main menu background |
-| `bg_pitch.png` | match screen background |
-| `bg_training.png` | training screen background |
-| `avatar_1.png` … `avatar_4.png` | selectable player portraits (transparent bg) |
-| `ball.png` | ball icon (transparent) |
-| `trophy_league.png`, `trophy_cup.png`, `trophy_cl.png`, `trophy_ws.png`, `trophy_ballon.png` | trophies (transparent) |
-| `scout.png` | scout/manager character for transfer events (transparent) |
-| `sprite_player.png` | top-down outfield player sprite sheet: run/kick/tackle frames, white kit tintable to team colors (transparent) |
-| `sprite_gk.png` | top-down goalkeeper sprite sheet: idle/dive-left/dive-right/catch frames, tintable (transparent) |
-| `sprite_ball.png` | small top-down ball sprite (transparent) |
-| `pitch_zone_attack.png` | top-down attacking-third pitch zone (goal at top) for scenes |
-| `pitch_zone_mid.png` | top-down midfield pitch zone for scenes |
-| `pitch_goal_view.png` | behind-the-goal view for GK shot-stopping |
-| `training_pitch.png` | top-down training-ground background for drills |
-| `training_props.png` | cones, gates, agility ladder props sheet (transparent) |
+Career events offer choices with visible consequences. Money buys energy and morale recovery. Career results, history, and trophies remain visible. Retirement occurs at 36 or after an explicit manual confirmation.
 
-New sprite/pitch assets are generated with **codex-imagegen**, matching the visual style below; code degrades to colored placeholder shapes if missing.
+## Presentation
 
-## Visual style
-Vibrant cartoon/flat football style, night-match teal-green pitch tones + gold accents, dark UI (#0d1b2a-ish) with high contrast, rounded cards, chunky buttons. Czech diacritics everywhere in UI text.
+Dark emerald and navy interface, ivory text, lime controls, serif headlines. Generated journey art, four player portraits, a grass field, three player sprites, and five trophy types. Canvas draws exact pitch lines and goal geometry over the texture. Controls have large targets and visible keyboard focus. The layout supports portrait phones, tablets, desktop screens, and short landscape screens. Sound is optional and starts off.
+
+## Saves and sharing
+
+Three local save slots use the original `tk_save_` keys. Valid legacy saves migrate. A new career never overwrites an occupied slot without confirmation. Bad data and unavailable storage do not crash the game. A career code provides backup, friend comparison, and a stat-based friendly derby. Restore writes only into an empty slot.
+
+## Release checks
+
+Career rule tests, 20-season progression, browser journeys, screenshots, mobile touch events, keyboard and pause checks, local subpath asset requests, Chrome/Firefox/WebKit checks, and static Pages deployment. Browser device emulation does not claim physical-device testing.

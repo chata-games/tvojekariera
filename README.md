@@ -1,42 +1,62 @@
-# ⚽ Tvoje kariéra
+# Tvoje kariéra — Cesta mezi legendy
 
-Fotbalová kariérní hra pro web — začni jako neznámý šestnáctiletý kluk s velkým snem a vybuduj si cestu až na vrchol světového fotbalu.
+A Czech football career game. Start at 16 in FC Kozlovice, train, play match moments, earn transfers, and finish in the Hall of Fame.
 
-**Celá hra je v češtině a je navržená primárně pro mobil a tablet** (velká tlačítka, spodní navigace), funguje ale i na počítači.
+[Play the game](https://chata-games.github.io/tvojekariera/).
 
-## Spuštění
+## Run locally
 
-Hra je čistě statická — žádný build, žádné závislosti. Stačí naservírovat kořen projektu libovolným statickým serverem:
+The game is a static site. It has no runtime packages, CDN calls, or build step.
 
-```bash
-npx http-server -p 8080 .
-# nebo
-python -m http.server 8080
+```sh
+python3 -m http.server 4178
 ```
 
-a otevřít `http://localhost:8080`.
+Open [localhost:4178](http://localhost:4178).
 
-## Co hra umí
+## Play
 
-- **Tvorba postavy** — jméno, pozice (brankář / obránce / záložník / útočník), herní styl a výběr ze 4 avatarů.
-- **Týdenní kariérní smyčka** — trénink (minihra na načasování), odpočinek, zápasy, náhodné události s rozhodnutími.
-- **Hratelné zápasy** — *Odehrát* spustí zrychlený zápas (90 minut ve 1–2 reálných minutách): rychloposuny s off-ball událostmi na semaforu se střídají se 3–4 hratelnými zapojeními (zakončení swipem). Góly ze zapojení jsou skutečné události, známka vychází z výkonu a ovlivňuje reputaci i důvěru kouče. *Simulovat* vyřeší zápas čistě statisticky s malým stropem známky.
-- **Sezóny a soutěže** — liga s tabulkou 12 klubů, domácí pohár, evropské poháry, reprezentace a mistrovství světa.
-- **Přestupy** — 4 výkonnostní úrovně klubů od vesnických týmů po světové velkokluby, nabídky podle reputace, dilema „hvězda malého klubu vs. lavička velkoklubu".
-- **Trofeje** — liga, pohár, Liga mistrů, MS, Zlatý míč, kapitánská páska; na konci kariéry Síň slávy s body odkazu.
-- **Kamarádi** — export/import kódu kariéry, porovnání statistik, přátelské derby a 3 lokální sloty uložení pro hot-seat hraní.
+- Create a player: name, portrait, position, and style. There are three save slots.
+- Each of the 30 weeks has one optional preparation action and one match. Train for 45 seconds or rest. A match takes about 72 seconds.
+- Attacker: move, pass, and shoot past a moving goalkeeper. Midfielder: complete passes to create assists, then take shots. Defender: move close and tackle the runner. Goalkeeper: move sideways to stop incoming shots.
+- Touch or mouse: tap the ground to move, tap a teammate to pass, drag toward goal to shoot. Tap sideways to dive. Use the action buttons for the same controls.
+- Keyboard: arrows or WASD to move, Space for the main action, P to pass, Escape to pause.
+- Six drills improve speed, shooting, passing, defence, goalkeeping, and stamina. Energy changes movement speed. Position weights determine the overall rating.
+- Every completed match updates the career. League rounds update all twelve clubs. Cup and international results do not change the league table.
+- Offers arrive in weeks 12 and 24 and after a season. Transfers reset the league table; the confirmation states this before signing.
+- Reputation and ability unlock four club tiers. League, cup, European, international, and individual awards require results. The World Cup award requires four international wins in every fourth season.
+- At 36, or after voluntary retirement, the Hall of Fame records career results and trophies.
+- Export a career code as a backup. Import a friend to compare stats or play a simulated friendly derby. Restore only into an empty slot.
 
-## Struktura
+Saves use localStorage keys `tk_save_1` to `tk_save_3`. Version 1 saves are migrated. The game reports storage errors and offers code export. An interrupted match or drill does not consume a week. Only completed actions are saved. Sound starts off and can be enabled with the note button.
 
+## Tests
+
+Use Node 22 or later:
+
+```sh
+npm ci
+npm test
+npx playwright install --with-deps chromium firefox webkit
+npm run test:browser
 ```
-index.html      vstupní bod
-css/styles.css  styly (mobile-first, dark theme)
-js/data.js      statická data (kluby, pozice, styly, assety)
-js/state.js     herní stav, uložení, sezóny
-js/engine.js    trénink, zápasy, události, přestupy
-js/main.js      UI a rendering
-assets/         grafika (AI-generovaná, chroma-key průhlednost)
-SPEC.md         herní design dokument
-```
 
-Uložené hry žijí v `localStorage` pod klíči `tk_save_1..3`.
+Browser tests serve the game at `/tvojekariera/`, the same subpath used by GitHub Pages. They cover desktop, iPhone-sized Chromium, Android-sized Chromium, tablet, short landscape, Firefox, and iPhone-sized WebKit. They check full matches, six drills, touch input, pause, saves, import/export, a full season, transfers, and retirement. These are browser emulations; they are not tests on physical phones.
+
+## Files
+
+- `game/career.js`: career rules, schedule, tables, transfers, awards, save validation.
+- `game/pitch.js`: Canvas scene, input, football physics, drills, pause and cleanup.
+- `game/app.js`: Czech interface, screens, dialogs, audio, save handling.
+- `game/style.css`: phone, tablet, desktop, and landscape layouts.
+- `js/data.js`: position weights, styles, and club names.
+- `assets/v2/`: new generated art. See [prompts](assets/v2/PROMPTS.md).
+- `tests/`: career tests and browser journeys.
+
+## GitHub Pages
+
+The workflow in `.github/workflows/deploy.yml` tests the career rules and stages only the runtime files. It deploys the static site on pushes to `main`.
+
+One-time setting: **Settings → Pages → Source → GitHub Actions**.
+
+The parent `chata-games.github.io` repository also publishes this game under `tvojekariera/`. All runtime paths are relative.
